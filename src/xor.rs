@@ -33,6 +33,17 @@ pub fn single_byte_xor(in1: &[u8], key: u8) -> Vec<u8> {
     in1.iter().map(|x| x ^ key).collect()
 }
 
+pub fn rkey_xor(ptext: &[u8], key: &[u8]) -> Vec<u8> {
+    // 
+    assert!(!key.is_empty());
+    let keylen = key.len();
+    let mut ctext = Vec::new();
+    for (index, ptbyte) in ptext.iter().enumerate() {
+        ctext.push(ptbyte ^ key[index%keylen]);
+
+    }
+    ctext
+}
 
 #[cfg(test)]
 mod tests {

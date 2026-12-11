@@ -34,3 +34,26 @@ pub fn singlebyte_xor_results(input_bytes: &[u8]) -> Vec<SingleByteXorResult> {
     results
 }
 
+pub fn keysize_hamming_scores(ctext: &[u8], minkeysize: u32, maxkeysize: u32) -> Vec<(f64, u32)> {
+    
+    let mut scores: Vec<(f64, u32)> = Vec::new();
+    for keysize in minkeysize..= maxkeysize {
+        // want to get normalised edit distances for block 1 to 2 of keysize
+        let dist1 = scoring::hamming_dist_bytes(&ctext[0..(keysize as usize)], &ctext[(keysize as usize)..(2*keysize as usize)]);
+        let ndist1: f64 = dist1 as f64 / keysize as f64;
+        // then block 2 to 3 of keysize
+        let dist2 = scoring::hamming_dist_bytes(&ctext[(keysize as usize)..(2*keysize as usize)], &ctext[(2*keysize as usize)..(3*keysize as usize)]);
+        let ndist2: f64 = dist2 as f64 / keysize as f64;
+        // then block 3 to 4 of keysize
+        let dist3 = scoring::hamming_dist_bytes(&ctext[(2*keysize as usize)..(3*keysize as usize)], &ctext[(3*keysize as usize)..(4*keysize as usize)]);
+        let ndist3: f64 = dist3 as f64 / keysize as f64;
+
+        let avg_ndist = ( ndist1 + ndist2 + ndist3 ) / 3.0;
+
+        scores.push((avg_ndist, keysize));
+
+    }
+
+    scores
+}
+

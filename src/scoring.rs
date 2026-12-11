@@ -1,5 +1,16 @@
 
 
+
+
+pub fn hamming_dist_bytes(input1: &[u8], input2: &[u8]) -> u32 {
+    input1
+        .iter()
+        .zip(input2.iter())
+        .map(|( a , b )| (a ^ b).count_ones() )
+        .sum()
+
+}
+
 pub fn string_score(input: &[u8]) -> f64 {
     if input.is_empty() { return 0.0; }
     // working byte at a time we want a score that relfects the likelihood a string represents english text
@@ -50,6 +61,7 @@ fn char_score(b: u8) -> f64 {
         b'\"' => 1.0,
         b'?' => 1.0,
         b'&' => 1.0,
+        b'-' => 1.0,
 
         _ => -1.0
 
