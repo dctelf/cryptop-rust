@@ -36,8 +36,8 @@ fn main() {
         }
         println!("attempt: {}\nkeylen: {}\nkey: {:?}", keysizeattempt, keylen, key);
         let attempt_ptext = xor::rkey_xor(&ctext_bytes, &key);
-        println!("key:\n{}", String::from_utf8_lossy(&key));
-        println!("ptext:\n{}", String::from_utf8_lossy(&attempt_ptext));
+        println!("key:\n{}", String::from_utf8(key).expect("ptext attempt contains non-UTF8 chars"));
+        println!("ptext:\n{}", String::from_utf8(attempt_ptext).expect("ptext attempt contains non-UTF8 chars"));
 
     }
 
