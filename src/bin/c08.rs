@@ -22,6 +22,7 @@ fn main() {
         if match_found {
             // may as well attempt to decrypt the line - no idea what the key is though
             let key: [u8; 16] = *b"YELLOW SUBMARINE";
+            // turns out this isn't the key!
             let ptext = aesmodes::aes_128_ecb_decrypt(key, &line_bytes);
             println!("{:?}", String::from_utf8(ptext));
         }

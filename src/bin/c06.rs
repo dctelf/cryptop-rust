@@ -1,4 +1,4 @@
-use cryptop_rust::{encoding, scoring, xor, xorbreak};
+use cryptop_rust::{scoring, xor, xorbreak};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 
 
