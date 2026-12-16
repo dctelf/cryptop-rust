@@ -27,9 +27,4 @@ fn main() {
     println!("{:#?}", top_score);
     println!("{}", String::from_utf8(top_score.plaintext_bytes).unwrap())
 
-
-
-
-
-}
-    // iterate over these and create 1 vec of all the 
+} 

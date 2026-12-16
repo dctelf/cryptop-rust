@@ -14,10 +14,6 @@ fn main() {
     let ptext = aesmodes::aes_128_cbc_decrypt(key, iv, &ctext_bytes);
 
 
-    println!("{}", String::from_utf8(ptext).unwrap())
-
-
-
-
+    println!("{}", String::from_utf8(ptext).unwrap());
 
 }

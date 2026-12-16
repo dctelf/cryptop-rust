@@ -16,6 +16,4 @@ fn main() {
     
     println!("{:?}", String::from_utf8(ptext));
 
-
-
 }

@@ -1,6 +1,7 @@
 use crate::random::random_key;
 use crate::padding;
 use rand;
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 
 pub struct SecretKeyOracle {
     key: [u8; 16],
@@ -27,7 +28,7 @@ impl SecretKeyOracle {
 
     }
 
-    pub fn encrypt(&self, ptext: &[u8]) -> Vec<u8> {
+    pub fn randmode_encrypt(&self, ptext: &[u8]) -> Vec<u8> {
 
         let pre_len: usize = rand::random_range(5..=10);
         let post_len: usize = rand::random_range(5..=10);
@@ -49,6 +50,18 @@ impl SecretKeyOracle {
         }
 
     }
+
+    pub fn unknownsuffix_ecbencrypt(&self, ptext: &[u8]) -> Vec<u8> {
+
+        let unknown = "Um9sbGluJyBpbiBteSA1LjAKV2l0aCBteSByYWctdG9wIGRvd24gc28gbXkgaGFpciBjYW4gYmxvdwpUaGUgZ2lybGllcyBvbiBzdGFuZGJ5IHdhdmluZyBqdXN0IHRvIHNheSBoaQpEaWQgeW91IHN0b3A/IE5vLCBJIGp1c3QgZHJvdmUgYnkK";
+        let ctext_bytes: Vec<u8> = STANDARD.decode(unknown).unwrap();
+        
+        let oracle_ptext = padding::pkcs7_pad(&[ptext, ctext_bytes.as_slice()].concat(), 16);
+
+        crate::aesmodes::aes_128_ecb_encrypt(self.key, &oracle_ptext)
+
+    }
+
 }
 
 
@@ -65,7 +78,7 @@ mod tests {
         let oracle = SecretKeyOracle::with_key();
         let input = b"some test input";
         for _ in 0..100 {
-            let ct = oracle.encrypt(input);
+            let ct = oracle.randmode_encrypt(input);
             assert_eq!(ct.len() % 16, 0);
             assert!(
                 ct.len() >= padded_len(input.len() + 10) && ct.len() <= padded_len(input.len() + 20),
@@ -78,7 +91,7 @@ mod tests {
     fn oracle_handles_empty_input() {
         let oracle = SecretKeyOracle::with_key();
         for _ in 0..100 {
-            let len = oracle.encrypt(&[]).len();
+            let len = oracle.randmode_encrypt(&[]).len();
             assert!(len == 16 || len == 32, "unexpected length {}", len);
         }
     }
