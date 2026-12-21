@@ -1,7 +1,8 @@
-use crate::random::random_key;
+use crate::{profile::UserProfile, random::random_key};
 use crate::padding;
 use rand;
 use base64::{engine::general_purpose::STANDARD, Engine as _};
+use crate::profile;
 
 pub struct SecretKeyOracle {
     key: [u8; 16],
@@ -27,6 +28,9 @@ impl SecretKeyOracle {
         }
 
     }
+
+
+    
 
     pub fn randmode_encrypt(&self, ptext: &[u8]) -> Vec<u8> {
 
@@ -62,7 +66,50 @@ impl SecretKeyOracle {
 
     }
 
+    pub fn randprefix_unknownsuffix_ecbencrypt(&self, ptext: &[u8]) -> Vec<u8> {
+
+        let unknown_suffix = "Um9sbGluJyBpbiBteSA1LjAKV2l0aCBteSByYWctdG9wIGRvd24gc28gbXkgaGFpciBjYW4gYmxvdwpUaGUgZ2lybGllcyBvbiBzdGFuZGJ5IHdhdmluZyBqdXN0IHRvIHNheSBoaQpEaWQgeW91IHN0b3A/IE5vLCBJIGp1c3QgZHJvdmUgYnkK";
+        let suffix_bytes: Vec<u8> = STANDARD.decode(unknown_suffix).unwrap();
+
+        let n = rand::random_range(0..=73);
+        let mut randprefix = vec![0u8; n];
+        rand::fill(&mut randprefix);
+        
+        let oracle_ptext = padding::pkcs7_pad(&[randprefix.as_slice(), ptext, suffix_bytes.as_slice()].concat(), 16);
+
+        crate::aesmodes::aes_128_ecb_encrypt(self.key, &oracle_ptext)
+
+    }
+
+
 }
+
+pub struct ProfileOracle {
+    key: [u8; 16],
+}
+
+impl ProfileOracle {
+    pub fn new() -> Self {
+        ProfileOracle { key: random_key() }
+    }
+
+    pub fn encrypted_profile_for(&self, email: &str) -> Vec<u8> {
+        let profile = profile::profile_for(email.to_string());
+        let padded: Vec<u8> = padding::pkcs7_pad(profile.as_bytes(), 16);
+        crate::aesmodes::aes_128_ecb_encrypt(self.key, &padded)
+
+    }
+
+    pub fn decrypted_profile(&self, ctext: &[u8]) -> Option<UserProfile> {
+
+        let padded_ptext = crate::aesmodes::aes_128_ecb_decrypt(self.key, &ctext);
+        let ptext: &[u8] = padding::pkcs7_unpad(&padded_ptext, 16)?;
+        profile::parse_profile(String::from_utf8(ptext.to_vec()).ok()?)
+
+    }
+}
+
+
 
 
 #[cfg(test)]

@@ -8,6 +8,29 @@ pub fn pkcs7_pad(blocks: &[u8], blockbytelen: usize) -> Vec<u8> {
     padtext
 }
 
+pub fn pkcs7_unpad(padded: &[u8], blockbytelen: usize) -> Option<&[u8]> {
+    assert!((1..=255).contains(&blockbytelen), "PKCS#7 block size must be 1..=255");
+
+    // valid padded data is always a whole, non-zero number of blocks
+    if padded.is_empty() || padded.len() % blockbytelen != 0 {
+        return None;
+    }
+
+    // the last byte says how many padding bytes there are
+    let padlen = *padded.last()? as usize;
+    if padlen == 0 || padlen > blockbytelen {
+        return None;
+    }
+
+    // every padding byte must equal padlen
+    let (data, padding) = padded.split_at(padded.len() - padlen);
+    if padding.iter().all(|&b| b as usize == padlen) {
+        Some(data)
+    } else {
+        None
+    }
+}
+
 
 #[cfg(test)]
 mod tests {

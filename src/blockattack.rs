@@ -1,5 +1,3 @@
-use aes::cipher::block;
-
 use crate::oracles::SecretKeyOracle;
 
 pub fn detect_ecbcbc() -> String {
@@ -172,7 +170,7 @@ pub fn paddedecb_recover_next_byte(oracle: &SecretKeyOracle, blocksize: usize, k
     // when we know 2 bytes it's 13As + the 2 bytes we know
     // when we know a full block (16 bytes) it's 0 * A + the last 15 bytes we know
 
-    let variabl_block = vec![b'A'; ((blocksize - 1) - (known.len() % blocksize))];
+    let variabl_block = vec![b'A'; (blocksize - 1) - (known.len() % blocksize)];
 
     let which_block = known.len() / blocksize;  // integer division so in blocksize 16 example len 0 to 15 yields 0, 16 to 31 yields 1 etc.
 
@@ -203,3 +201,151 @@ pub fn byte_paddedecb_decrypt(oracle: &SecretKeyOracle, blocksize: usize) -> Vec
     }
     recovered
 }
+
+pub fn byte_randprefix_paddedecb_decrypt(oracle: &SecretKeyOracle, blocksize: usize) -> Vec<u8> {
+    // want to follow the same model as paddedecb_recover_next_byte(oracle: &SecretKeyOracle, blocksize: usize, known: &[u8]) -> Option<u8> 
+    // but with a bit of a change to cater for the random length prefix prepended to the ptext
+    // the oracle is going to take our user controlled ptext and encrypt it as
+    // [rand][length][prefix][our][controlled][blocks][target][blocks]
+    // the prefix can be of any random length but we can diregard the content and focus on the length
+    // more specifically if we can detect when the length is % 16 = 0 we can find the window position in much the same way
+    // as the prefix will vary on every invocaton though we need to embed this detection in every call to the oracle
+    // although every call to the oracle varies the position etc. the key remains the same and we are using ecb so 
+    // if we can encrypt 2 known blocks and detect the repetition we can store that ptext -> ctext match
+    // e.g. before starting a loop we can pass in
+    // [AAAAAAAAAAAAAAAA][AAAAAAAAAAAAAAAA]
+    // then loop until we detect 2 identical blocks of ctext
+    // 2 potential issues arise:
+    // 1 - the oracle may be prefixing somehing that ends with 1 or more A's or the suffic may start with 1 or more A's
+    // 2 - there is a chance that there could be a collision in the unknown suffix or random prefix which we incorrectly detect
+    // on issue 2, the likelihood is very very small so not going to worry - if it did become an issue we could always just add a 3rd or 4th block
+    // on issue 1 it doesn't matter for the duplication detection - we still know the ptext/ctext pair even if one of the bytes is "inherited"
+    // from the unknown blocks
+    // issue 1 might occur in a different scenario when we are trying to do the byte detection though
+    // if we loop until we find a block collision but the last byte (say, b'A' here as that's what we will use) of the 
+    // random prefix happens to be of that value (P = 1/256 ) it might lead us to detect the window one byte out
+    // e.g.
+    // we aim to detect on a block boundary
+    // [15 bytes prefix then A][AAAAAAAAAAAAAAAA][AAAAAAAAAAAAAAAA][etc.]
+    // what we actually detect is
+    // [15 bytes of the prefix][last byte of the prefix + 15 bytes of our data][16 bytes of our data][one byte left over...]
+    // this is only an issues if we use repeating bytes though - if we use
+    // [ABCDEFGHIJKLMNOP][ABCDEFGHIJKLMNOP]
+    // then the oracle encrypts
+    // [15 bytes prefix then A][ABCDEFGHIJKLMNOP][ABCDEFGHIJKLMNOP]
+    // so - on reflection, this isn't a problem as the block mode is relevant - aes128 entails the whole block being succeptible to avalanche/diffusion
+    // i.e. we aren't seeing the ctext of each byte one at a time, rather the whole block
+    // having said this, can imagein having variation in the bytes being a useful mechanism to avoid unintended effects
+    // so - let's go with [ABCDEFGHIJKLMNOP][ABCDEFGHIJKLMNOP] as the way to detect whether a particular oracle call has landed on a block boundary
+    //
+    // we want to test the same method extended with this namely
+    // we pass
+    // [ABCDEFGHIJKLMNOP][ABCDEFGHIJKLMNOP][compare block{test byte}][variabl block]
+    // the oracle encrypts this as
+    // [rand][prefix][ABCDEFGHIJKLMNOP][ABCDEFGHIJKLMNOP][compare block{test byte}][variabl block][unknown block 1][etc. ]
+    // our first step is to loop and pass only [ABCDEFGHIJKLMNOP][ABCDEFGHIJKLMNOP] until we see 2 blocks of duplicate ctext
+    // we then keep these 2 blocks of suplicate ctext as our markers to know we are operaitng on a block boundary
+    // we then set up the same byte by byte approach as before but we pass in these marker ctext blocks
+    // in the byte by byte approach we still loop through the 0..=255 
+    // but inside that loop we check each ctext for the marker and continue if it's not found
+    // if it is found we need to observe where these blocks land in the ctext as that let's us find our other blocks
+    // as they aren't now necessarily starting from block 0
+    
+    
+    let (_, matchblocks) = detect_known_blocks_randprefix_paddedecb(&oracle, blocksize).unwrap();
+
+    let mut recovered = Vec::new();
+    while let Some(b) = randprefix_paddedecb_recover_next_byte(oracle, blocksize, &recovered, &matchblocks) {
+        recovered.push(b);
+    }
+    recovered
+
+}
+
+pub fn randprefix_paddedecb_recover_next_byte(oracle: &SecretKeyOracle, blocksize: usize, known: &[u8], matchblocks: &[u8]) -> Option<u8> {
+
+    // known contains the 2 blocks of known ctext - we need to see these in the oracle ctext to know we are on a block boundary
+
+    let run = [vec![b'A'; blocksize - 1].as_slice(), known].concat();
+    // e.g. in a 16 byte blocksize
+    //
+    // AAAAAAAAAAAAAAA + [bytes we know]
+    let compare_block = &run[run.len() - (blocksize - 1)..];
+    // always the last 15 bytes of the thing above, so when we know 0 bytes, it's 15 As
+    // when we know 2 bytes it's 13As + the 2 bytes we know
+    // when we know a full block (16 bytes) it's 0 * A + the last 15 bytes we know
+
+    let variabl_block = vec![b'A'; (blocksize - 1) - (known.len() % blocksize)];
+
+    let which_block = known.len() / blocksize;  // integer division so in blocksize 16 example len 0 to 15 yields 0, 16 to 31 yields 1 etc.
+
+    let boundary_detect_ptext = ["ABCDEFGH".as_bytes(), &vec![b'A' as u8; blocksize-8]].concat();
+
+
+    
+    for testbyte in 0..=255 {
+        let input = [&boundary_detect_ptext, compare_block, &[testbyte], &variabl_block[..]].concat();
+
+        // set up a loop to handle the random prefix length - about 1 in 16 times we will have a match
+
+        const MAX_ATTEMPTS: usize = 1024;
+
+        for _ in 0..MAX_ATTEMPTS {
+
+
+
+            let candidate_ctext = oracle.randprefix_unknownsuffix_ecbencrypt(&input);
+
+            let Some(i) = candidate_ctext.chunks_exact(blocksize).position(|c| c == matchblocks) else {
+                // not on a block boundary, make another attempt
+                continue;
+            };
+
+            let compare = (i + 1) * blocksize;
+            let target = (i + 2 + which_block) * blocksize;
+
+            if candidate_ctext[compare..compare + blocksize] == candidate_ctext[target..target + blocksize] {
+                return Some(testbyte);
+            }
+            break;
+        }
+
+    }
+    
+    None
+    
+}
+
+
+
+pub fn detect_known_blocks_randprefix_paddedecb(oracle: &SecretKeyOracle, blocksize: usize) -> Option<(usize, Vec<u8>)> {
+    assert!(blocksize >= 8);
+    // for convenience will use [ABCDEFGH + n*A] up to block size
+    
+    // throw in a guard "." on the start and end to avoid the scenario where the random prefix happens to match the last char
+    // e.g. and "A" which would throw the whole window back a byte
+    let known_ptext = ["ABCDEFGH".as_bytes(), &vec![b'A' as u8; blocksize-8]].concat();
+
+    const MAX_ATTEMPTS: usize = 1024;
+
+    for _ in 0..MAX_ATTEMPTS {
+        let ctext = oracle.randprefix_unknownsuffix_ecbencrypt(&[".".as_bytes(), &known_ptext.repeat(2), ".".as_bytes(), ].concat());
+    
+        let pos = ctext
+            .chunks_exact(blocksize)
+            .zip(ctext.chunks_exact(blocksize).skip(1))
+            .position(|(a, b)| a == b);
+
+        if let Some(pos) = pos {
+            return Some((pos, ctext[pos*blocksize..(pos+1)*blocksize].to_vec()));
+        }
+
+    }
+
+    None
+
+
+}
+
+
+

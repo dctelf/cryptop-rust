@@ -7,4 +7,7 @@ pub mod padding;
 pub mod oracles;
 pub mod random;
 pub mod blockattack;
+pub mod profile;
+pub mod profileattack;
+
 
