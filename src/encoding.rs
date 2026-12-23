@@ -147,6 +147,19 @@ pub fn bytes_to_b64(inbytes: &[u8]) -> String {
 
 }
 
+pub fn quoted_kvchars(input: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(input.len());
+    for &b in input {
+        match b {
+            b'%' => out.extend_from_slice(b"%25"),
+            b';' => out.extend_from_slice(b"%3B"),
+            b'=' => out.extend_from_slice(b"%3D"),
+            _ => out.push(b),
+        }
+    }
+    out
+}
+
 
 
 

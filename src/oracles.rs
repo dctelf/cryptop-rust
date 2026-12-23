@@ -1,5 +1,6 @@
 use crate::{profile::UserProfile, random::random_key};
 use crate::padding;
+use crate::encoding;
 use rand;
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use crate::profile;
@@ -79,6 +80,25 @@ impl SecretKeyOracle {
 
         crate::aesmodes::aes_128_ecb_encrypt(self.key, &oracle_ptext)
 
+    }
+
+    pub fn cbc_bitflip_oracle(&self, ptext: &[u8]) -> Vec<u8> {
+        const BLOCKLEN: usize = 16;
+        let ptext = encoding::quoted_kvchars(&ptext);
+        let embedded_ptext = [
+            "comment1=cooking%20MCs;userdata=".as_bytes(), 
+            &ptext, 
+            ";comment2=%20like%20a%20pound%20of%20bacon".as_bytes()
+        ].concat();
+        let padded_ptext = padding::pkcs7_pad(&embedded_ptext, BLOCKLEN);
+        crate::aesmodes::aes_128_cbc_encrypt(self.key, self.iv, &padded_ptext)
+
+    }
+
+    pub fn cbc_bitflip_oracle_decrypt_admin(&self, ctext: &[u8]) -> bool {
+        let decrypted = crate::aesmodes::aes_128_cbc_decrypt(self.key, self.iv,  ctext);
+        let needle = b";admin=true;";
+        decrypted.windows(needle.len()).any(|w| w == needle)
     }
 
 

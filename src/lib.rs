@@ -9,5 +9,6 @@ pub mod random;
 pub mod blockattack;
 pub mod profile;
 pub mod profileattack;
+pub mod bitflipattack;
 
 
